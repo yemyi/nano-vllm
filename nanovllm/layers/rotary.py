@@ -1,4 +1,9 @@
+"""Rotary positional embedding."""
+
+from __future__ import annotations
+
 from functools import lru_cache
+
 import torch
 from torch import nn
 
@@ -15,6 +20,7 @@ def apply_rotary_emb(
 
 
 class RotaryEmbedding(nn.Module):
+    cos_sin_cache: torch.Tensor
 
     def __init__(
         self,
@@ -26,7 +32,7 @@ class RotaryEmbedding(nn.Module):
         super().__init__()
         self.head_size = head_size
         assert rotary_dim == head_size
-        inv_freq = 1.0 / (base**(torch.arange(0, rotary_dim, 2, dtype=torch.float) / rotary_dim))
+        inv_freq = 1.0 / (base ** (torch.arange(0, rotary_dim, 2, dtype=torch.float) / rotary_dim))
         t = torch.arange(max_position_embeddings, dtype=torch.float)
         freqs = torch.einsum("i,j -> ij", t, inv_freq)
         cos = freqs.cos()
@@ -54,6 +60,8 @@ def get_rope(
     rotary_dim: int,
     max_position: int,
     base: float,
-):
-    rotary_emb = RotaryEmbedding(head_size, rotary_dim, max_position, base)
-    return rotary_emb
+) -> RotaryEmbedding:
+    return RotaryEmbedding(head_size, rotary_dim, max_position, base)
+
+
+__all__ = ["RotaryEmbedding", "apply_rotary_emb", "get_rope"]

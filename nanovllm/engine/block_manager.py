@@ -1,39 +1,42 @@
+"""Paged KV-cache block allocation with prefix caching."""
+
+from __future__ import annotations
+
 from collections import deque
-import xxhash
+
 import numpy as np
+import xxhash
 
 from nanovllm.engine.sequence import Sequence
 
 
 class Block:
-
-    def __init__(self, block_id):
+    def __init__(self, block_id: int) -> None:
         self.block_id = block_id
         self.ref_count = 0
         self.hash = -1
-        self.token_ids = []
+        self.token_ids: list[int] = []
 
-    def update(self, hash: int, token_ids: list[int]):
+    def update(self, hash: int, token_ids: list[int]) -> None:
         self.hash = hash
         self.token_ids = token_ids
 
-    def reset(self):
+    def reset(self) -> None:
         self.ref_count = 1
         self.hash = -1
         self.token_ids = []
 
 
 class BlockManager:
-
-    def __init__(self, num_blocks: int, block_size: int):
+    def __init__(self, num_blocks: int, block_size: int) -> None:
         self.block_size = block_size
         self.blocks: list[Block] = [Block(i) for i in range(num_blocks)]
-        self.hash_to_block_id: dict[int, int] = dict()
+        self.hash_to_block_id: dict[int, int] = {}
         self.free_block_ids: deque[int] = deque(range(num_blocks))
         self.used_block_ids: set[int] = set()
 
     @classmethod
-    def compute_hash(cls, token_ids: list[int], prefix: int = -1):
+    def compute_hash(cls, token_ids: list[int], prefix: int = -1) -> int:
         h = xxhash.xxh64()
         if prefix != -1:
             h.update(prefix.to_bytes(8, "little"))
@@ -50,7 +53,7 @@ class BlockManager:
         self.used_block_ids.add(block_id)
         return block_id
 
-    def _deallocate_block(self, block_id: int):
+    def _deallocate_block(self, block_id: int) -> None:
         assert self.blocks[block_id].ref_count == 0
         self.used_block_ids.remove(block_id)
         self.free_block_ids.append(block_id)
@@ -72,7 +75,7 @@ class BlockManager:
             return -1
         return num_cached_blocks
 
-    def allocate(self, seq: Sequence, num_cached_blocks: int):
+    def allocate(self, seq: Sequence, num_cached_blocks: int) -> None:
         assert not seq.block_table
         h = -1
         for i in range(num_cached_blocks):
@@ -87,11 +90,11 @@ class BlockManager:
                 self.free_block_ids.remove(block_id)
                 self.used_block_ids.add(block_id)
             seq.block_table.append(block_id)
-        for i in range(num_cached_blocks, seq.num_blocks):
+        for _ in range(num_cached_blocks, seq.num_blocks):
             seq.block_table.append(self._allocate_block())
         seq.num_cached_tokens = num_cached_blocks * self.block_size
 
-    def deallocate(self, seq: Sequence):
+    def deallocate(self, seq: Sequence) -> None:
         for block_id in reversed(seq.block_table):
             block = self.blocks[block_id]
             block.ref_count -= 1
@@ -103,14 +106,15 @@ class BlockManager:
     def can_append(self, seq: Sequence) -> bool:
         return len(self.free_block_ids) >= (len(seq) % self.block_size == 1)
 
-    def may_append(self, seq: Sequence):
+    def may_append(self, seq: Sequence) -> None:
         if len(seq) % self.block_size == 1:
             seq.block_table.append(self._allocate_block())
 
-    def hash_blocks(self, seq: Sequence):
+    def hash_blocks(self, seq: Sequence) -> None:
         start = seq.num_cached_tokens // self.block_size
         end = (seq.num_cached_tokens + seq.num_scheduled_tokens) // self.block_size
-        if start == end: return
+        if start == end:
+            return
         h = self.blocks[seq.block_table[start - 1]].hash if start > 0 else -1
         for i in range(start, end):
             block = self.blocks[seq.block_table[i]]
@@ -118,3 +122,6 @@ class BlockManager:
             h = self.compute_hash(token_ids, h)
             block.update(h, token_ids)
             self.hash_to_block_id[h] = block.block_id
+
+
+__all__ = ["Block", "BlockManager"]

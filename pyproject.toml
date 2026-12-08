@@ -12,16 +12,82 @@ readme = "README.md"
 description = "a lightweight vLLM implementation built from scratch"
 requires-python = ">=3.10,<3.13"
 dependencies = [
-    "torch>=2.4.0",
+    "torch==2.8.0",
     "triton>=3.0.0",
     "transformers>=4.51.0",
     "flash-attn",
     "xxhash",
+    "pydantic>=2.14.4",
 ]
 
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.17.0",
+    "ty>=1.2.0",
+]
+
+[tool.uv.sources]
+flash-attn = { url = "https://github.com/Dao-AILab/flash-attention/releases/download/v2.8.3.post2/flash_attn-2.8.3.post2+cu12torch2.8cxx11abiTRUE-cp312-cp312-linux_x86_64.whl" }
+
 [project.urls]
-Homepage="https://github.com/GeeeekExplorer/nano-vllm"
+Homepage = "https://github.com/yemyi/nano-vllm"
 
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["nanovllm*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+src = ["nanovllm", "tests"]
+extend-exclude = [".venv", "build", "dist", "*.egg-info", ".agents"]
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # isort
+    "B",   # flake8-bugbear
+    "C4",  # flake8-comprehensions
+    "SIM", # flake8-simplify
+    "UP",  # pyupgrade
+    "RUF", # ruff-specific rules
+    "TID", # flake8-tidy-imports
+    "FA",  # flake8-future-annotations
+    "NPY", # numpy-specific rules
+    "ANN", # flake8-annotations
+]
+ignore = [
+    "E501",   # line too long, handled by the formatter
+    "ANN401", # Dynamically typed expressions (typing.Any) are allowed (torch interop)
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["nanovllm"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["ANN"]
+# Triton kernels use ``tl.constexpr`` annotations and cannot carry Python type hints.
+"nanovllm/layers/attention.py" = ["ANN001", "ANN201"]
+
+[tool.ruff.format]
+quote-style = "double"
+exclude = ["*.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["gpu: requires a CUDA device and flash-attn"]
+addopts = ["-m", "not gpu", "--strict-markers"]
+
+[tool.ty.environment]
+python-version = "3.10"
+
+[tool.ty.src]
+include = ["nanovllm", "tests"]
+exclude = [".venv", "build", "dist", "*.egg-info", ".agents"]
+
+[tool.ty.rules]
+# Target is zero diagnostics; if a torch dynamic attribute cannot be statically
+# resolved, downgrade that single rule to "warn" here with an explanation.

@@ -1,11 +1,17 @@
+"""Gated activation used by the MLP blocks."""
+
+from __future__ import annotations
+
 import torch
-from torch import nn
 import torch.nn.functional as F
+from torch import nn
 
 
 class SiluAndMul(nn.Module):
-
     @torch.compile
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         x, y = x.chunk(2, -1)
         return F.silu(x) * y
+
+
+__all__ = ["SiluAndMul"]
